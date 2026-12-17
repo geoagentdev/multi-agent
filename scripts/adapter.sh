@@ -9,4 +9,7 @@ set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck disable=SC1091
 . "$HERE/../local.env" || exit 2
-"$@"
+case "${1:-}" in
+  worker_run|worker_resume|light_run) "$@" ;;
+  *) echo "未知的派工入口" >&2; exit 2 ;;
+esac

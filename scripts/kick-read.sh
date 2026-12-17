@@ -6,7 +6,7 @@
 # 路径都用绝对路径，结果文件放在工作区外。
 #
 # 环境变量（也可以写进 local.env，命令行上的优先）:
-#   WORKER_MODEL   不设时调 local.env 的 worker_latest_model 现查最新型号；查不到用子 agent 自己的默认模型
+#   WORKER_MODEL   不设时调 local.env 的 worker_latest_model 现查最新型号；未定义查询函数时用 CLI 默认模型
 #   WORKER_EFFORT  默认 medium
 #   READ_TIMEOUT   墙钟上限（秒），默认 1200
 #   READ_SCHEMA    JSON schema 文件，要求按固定格式输出（可空）
@@ -23,14 +23,20 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 [ -f "$PROMPT" ] || { echo "READ_EXIT 2 提示词文件不存在: $PROMPT"; exit 2; }
 [ -f "$HERE/../local.env" ] || { echo "READ_EXIT 2 没有 local.env。复制 local.env.example，写上怎么调用你的子 agent"; exit 2; }
 # shellcheck disable=SC1091
-. "$HERE/../local.env"
+. "$HERE/common.sh" || exit 2
+. "$HERE/../local.env" || exit 2
+WORK="$(cd "$WORK" && pwd -P)" || die 2 "工作目录无效"
+OUT="$(external "$OUT")" || die 2 "结果文件必须在工作区外"
 type worker_run > /dev/null 2>&1 || { echo "READ_EXIT 2 local.env 里没有定义 worker_run，见 local.env.example"; exit 2; }
 
 export WORKER_EFFORT="${WORKER_EFFORT:-medium}"
-[ -z "${WORKER_MODEL:-}" ] && type worker_latest_model > /dev/null 2>&1 && WORKER_MODEL="$(worker_latest_model 2>/dev/null)"
-export WORKER_MODEL="${WORKER_MODEL:-}"
+WORKER_MODEL="$(choose_model "${WORKER_MODEL:-}" worker_latest_model)" || die 2 "型号查询失败，请检查配置"
+export WORKER_MODEL
 LIMIT="${READ_TIMEOUT:-1200}"
+positive "$LIMIT"
 LOG="$OUT.log"
+[[ ! -e "$OUT" && ! -L "$OUT" && ! -e "$LOG" && ! -L "$LOG" ]] || die 2 "请给每次只读派工指定新结果文件"
+(set -C; : > "$LOG") || die 2 "创建日志失败"
 
 # 提示词走标准输入：走命令行参数在 Windows 上有长度上限，派工单一长就会失败
 timeout "$LIMIT" bash "$HERE/adapter.sh" worker_run read-only "$WORK" "$OUT" "${READ_SCHEMA:-}" < "$PROMPT" > "$LOG" 2>&1
@@ -43,6 +49,7 @@ if [ "$CODE" -ne 0 ] && grep -qiE "usage limit" "$LOG" 2>/dev/null; then
 fi
 MODEL_NOTE="${WORKER_MODEL:-默认}"
 if [ "$CODE" -eq 0 ]; then
+  [[ -s "$OUT" && ! -L "$OUT" ]] && grep -q '[^[:space:]]' "$OUT" || die 15 "未生成有效只读结果"
   echo "READ_DONE 模型=$MODEL_NOTE 强度=$WORKER_EFFORT 结果=$OUT"
 else
   echo "READ_EXIT $CODE 模型=$MODEL_NOTE 强度=$WORKER_EFFORT 日志=$LOG"

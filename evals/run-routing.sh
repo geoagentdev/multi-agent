@@ -14,6 +14,7 @@ RUNS="${2:-2}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SCRIPTS="$HERE/../scripts"
 
+mkdir -- "$OUT" || { echo "请指定不存在的输出目录"; exit 2; }
 mkdir -p "$OUT/repo"
 OUT="$(cd "$OUT" && pwd)"
 # 有的 CLI 要求工作目录是 git 仓库，给它一个空的，它也就读不到无关的东西
@@ -22,7 +23,7 @@ git -C "$OUT/repo" init -q
 PROMPT="$OUT/prompt.md"
 {
   cat <<'EOF'
-你是主路由（主会话）。下面先是你的规则，后面是 16 条用户消息。
+你是主路由（主会话）。下面先是你的规则，后面是按编号排列的用户消息。
 这是一次路由判定测试：不要执行任务，不要读其他文件，只按规则判断。规则里提到的脚本和文件都存在。
 每条输出一行，格式如下，不要输出别的内容：
 <编号> | 判定：<不派；或者派给谁、几个、做什么、什么模型和强度；或者转哪个 skill 或工具> | 先问用户：<要或不要>
@@ -46,8 +47,12 @@ EOF
   }' "$HERE/routing-cases.md"
 } > "$PROMPT"
 
+pids=()
 for r in $(seq 1 "$RUNS"); do
   bash "$SCRIPTS/kick-read.sh" "$OUT/repo" "$PROMPT" "$OUT/answer-$r.txt" &
+  pids+=("$!")
 done
-wait
+failed=0
+for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+[ "$failed" = 0 ] || exit 1
 echo "ROUTING_DONE 结果在 $OUT/answer-*.txt"

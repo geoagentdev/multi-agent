@@ -17,8 +17,14 @@ cd "${1:?用法: fingerprint.sh <工作目录>}"
 head=$(git rev-parse HEAD)
 # --binary 让二进制文件的内容也算进去，否则它只输出"文件不同"这句话，内容再变也看不出来
 # safecrlf=false 只是关掉换行符警告，Windows 上每个文件都报一遍，会淹没真正的错误
-tracked=$(git -c core.safecrlf=false diff HEAD --binary | sha256sum | cut -d' ' -f1)
+# 同时记录索引和工作区，避免只暂存文件也被视作没有变化。
+tracked=$(
+  for layer in --cached HEAD; do
+    git -c core.safecrlf=false diff --no-ext-diff --no-textconv --no-renames "$layer" --binary -- || exit 1
+    printf '\0'
+  done | sha256sum | cut -d' ' -f1
+)
 # -z 和 -0 用空字符分隔文件名，文件名里有空格或中文也不会被拆开；-r 表示没有文件时不运行 sha256sum
-untracked=$(git ls-files -o --exclude-standard -z | xargs -0 -r sha256sum | sha256sum | cut -d' ' -f1)
+untracked=$(git ls-files -o --exclude-standard -z | xargs -0 -r sha256sum -- | sha256sum | cut -d' ' -f1)
 
 printf 'head=%s\ntracked=%s\nuntracked=%s\n' "$head" "$tracked" "$untracked"

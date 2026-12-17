@@ -7,7 +7,7 @@
 运行：
 
 ```bash
-bash <skill 目录>/evals/run-drills.sh <工作区外的输出目录>
+bash <skill 目录>/evals/run-drills.sh <工作区外的新输出目录>
 ```
 
 结果汇总在 `<输出目录>/summary.txt`，全部通过时退出码为 0。

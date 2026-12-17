@@ -11,7 +11,7 @@ RUNS="${2:-2}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 S="$HERE/../scripts"
 
-mkdir -p "$ROOT"
+mkdir -- "$ROOT" || { echo "请指定不存在的输出目录"; exit 2; }
 ROOT="$(cd "$ROOT" && pwd)"
 SUMMARY="$ROOT/summary.txt"
 : > "$SUMMARY"
@@ -20,7 +20,6 @@ BAD=0
 # 建一个只有一次提交的小仓库。带 README.md 并用中文提交信息，这样不用绕开全局提交钩子。
 make_repo() {
   local dir="$1" app="$2"
-  rm -rf "$dir"
   mkdir -p "$dir"
   (
     cd "$dir" || exit 1
@@ -44,6 +43,7 @@ report() {
 # 跑一次 kick-verify，把结果状态放进 RESULT，把是否调用了模型放进 CALLED
 verify() {
   local repo="$1" task="$2" evid="$3" sha="$4" cmds="$5"
+  if [ ! -s "$cmds" ]; then cmds=""; fi
   VERIFY_SHA="$sha" VERIFY_CMDS="$cmds" bash "$S/kick-verify.sh" "$repo" "$task" "$evid" > "$evid.out" 2>&1
   RC=$?
   RESULT="$(sed -n 's/^VERIFY_RESULT=\([a-z]*\).*/\1/p' "$evid.out" | tail -1)"

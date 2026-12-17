@@ -3,8 +3,8 @@
 <h3 align="center">让主会话当路由：该派的活派给子 agent，按任务选模型和强度，再用只读沙箱独立验收</h3>
 
 <p align="center">
-  <a href="https://github.com/shygay/multi-agent"><img src="https://img.shields.io/github/stars/shygay/multi-agent?style=flat-square&color=rgb(25%2C%20121%2C%20255)" alt="Stars"></a>
-  <a href="https://github.com/shygay/multi-agent"><img src="https://img.shields.io/github/forks/shygay/multi-agent?style=flat-square&color=green" alt="Forks"></a>
+  <a href="https://github.com/geoagentdev/multi-agent"><img src="https://img.shields.io/github/stars/geoagentdev/multi-agent?style=flat-square&color=rgb(25%2C%20121%2C%20255)" alt="Stars"></a>
+  <a href="https://github.com/geoagentdev/multi-agent"><img src="https://img.shields.io/github/forks/geoagentdev/multi-agent?style=flat-square&color=green" alt="Forks"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="License: MIT"></a>
   <a href="./SKILL.md"><img src="https://img.shields.io/badge/Agent-Skill-blueviolet?style=flat-square" alt="Agent Skill"></a>
   <img src="https://img.shields.io/badge/Router-%2B_Sub--agents-orange?style=flat-square" alt="Router + Sub-agents">
@@ -17,10 +17,11 @@
 
 这个 skill 的做法是把判断和约束分开：判断写成规则，由主路由来做；不能靠自觉的事交给脚本和沙箱。
 
-- 🚦 **默认不派**：只有四种情况才派，小事、连续调试、紧耦合的改动都留给主路由
+- 🚦 **按任务分工**。小事和连续调试由同一个人完成，独立工作可并行，同一故障连续两轮无新证据时安排只读诊断
 - 🎚️ **按任务选模型和强度**：用够用的最低档，跨模块或打回过才加强度
 - 🧱 **写入隔离**：写任务都在专用 worktree 里跑，路径不相交才并行
 - 🔒 **独立验收**：版本、命令、内容变化由脚本判定，判读在写不了文件的只读沙箱里做
+- 📝 **默认自动本地提交**。主路由固定文件范围，验收通过后只提交本次差异，`AUTO_COMMIT=0` 可临时关闭
 - 🛑 **卡住就停**：子 agent 报 `blocked` 时脚本直接停下，不会催它越界
 - 🔌 **不绑定具体的 AI**：子 agent 用哪个 CLI，写在不进 git 的配置里
 
@@ -48,7 +49,7 @@
 
 子 agent 分两种：**主力子 agent** 有沙箱，能只读也能写工作目录；**轻量子 agent** 额度少或者没有沙箱，只接小活，可选。
 
-模型默认用最新的，型号不写死：在 `local.env` 里定义 `worker_latest_model`、`light_latest_model`，派工时从各 CLI 自己的模型列表现查（见 `local.env.example`）。写死的型号每出一代新模型就过时一次。
+模型默认用最新的，型号不写死：在 `local.env` 里定义 `worker_latest_model`、`light_latest_model`，派工时从各 CLI 自己的模型列表现查（见 `local.env.example`）。显式指定型号优先。未定义查询函数时沿用 CLI 默认值，已配置的查询失败或返回空值时停止。
 
 | 活 | 派给谁 | 强度起点 | 什么时候调 |
 |---|---|---|---|
@@ -64,7 +65,7 @@
 把这段话发给你的主会话：
 
 ```text
-把 https://github.com/shygay/multi-agent 克隆到你读取 skill 的目录，跑一遍 evals/self-check.sh。
+把 https://github.com/geoagentdev/multi-agent 克隆到你读取 skill 的目录，跑一遍 evals/self-check.sh。
 然后按它的 README 帮我配好 local.env，接上我用的 CLI，再把"全局规则"那段加进我的全局规则文件。
 ```
 
@@ -73,7 +74,7 @@
 **1. 放进 skill 目录。** 把仓库克隆到你的 agent 工具读取 skill 的目录：
 
 ```bash
-git clone https://github.com/shygay/multi-agent.git <skill 目录>/multi-agent
+git clone https://github.com/geoagentdev/multi-agent.git <skill 目录>/multi-agent
 ```
 
 **2. 跑一遍自检。** 它用假的子 agent 测脚本，不花额度，不需要登录，也不碰你的配置：
@@ -100,10 +101,10 @@ cp local.env.example local.env
 接好后跑一遍演练确认，这一步会花一点额度：
 
 ```bash
-bash <skill 目录>/multi-agent/evals/run-drills.sh <工作区外的输出目录>
+bash <skill 目录>/multi-agent/evals/run-drills.sh <工作区外的新输出目录>
 ```
 
-**4. 加一段全局规则。** skill 靠描述匹配才加载，而"这件事不用派"在没人提到多 agent 时也要成立，所以这条判断要常驻。把下面这段加进你的全局规则文件，段落里的"我"指主会话。
+**4. 加一段全局规则。** 把下面这段合并到主会话的全局规则中，保留已有的项目限制。
 
 <details>
 <summary><strong>展开全局规则</strong></summary>
@@ -111,11 +112,11 @@ bash <skill 目录>/multi-agent/evals/run-drills.sh <工作区外的输出目录
 ```markdown
 ## 多 agent：我是主路由，子 agent 负责执行
 
-主路由是我（主会话）。派不派、派谁、用什么模型和强度，默认由我判断，不用先问用户，第一句话写明派了谁、做什么、什么模型和强度。用户明确要求派时也派。
+主会话负责分工、验收和提交。尊重用户指定的单人或多人方式。普通问答、小改动、紧耦合任务和连续调试由一人完成。只讨论协作方式时不启动派工。
 
-能直接做完的事就不派。只有这些情况才派：要读大量资料但只要结论；几块工作真正互不依赖、可以同时做；改动大到值得整块交出去；产出重要且需要没看过实现过程的人独立验证。同一份工作的先后阶段、要改同一批文件、连续调试、几次工具调用能做完的小事，都不派。
+需要独立并行、大量只读调研、整块实现、高影响交付的独立复核，或连续两轮同一故障没有新证据时，按 `multi-agent` 技能选择分工。受派者不再派工，不暂存、不提交。写入任务隔离到干净的专用工作树，文件或资源冲突时串行。诊断和独立验收保持只读。
 
-要派时先读 `multi-agent` skill。开独立会话、用动态工作流要先告诉用户，等同意。外部审查只在用户说审时才用。
+在用户和项目允许时，主会话完成修改并通过全部适用验收后自动本地提交。仅提交本任务范围内归属明确的差异。用户要求暂缓、只读、仅测试、验收不全或归属不清时不提交。脚本已提交就核对提交号，不重复提交。合并、推送、发布和外部审查另看授权。
 ```
 
 </details>
@@ -126,12 +127,13 @@ bash <skill 目录>/multi-agent/evals/run-drills.sh <工作区外的输出目录
 |---|---|---|
 | 支持 skill 的 agent 工具 | 必需 | 当主路由。建议用你手上最强的模型 |
 | 带沙箱的 agent CLI | 必需 | 当主力子 agent。要能只读，也能写工作目录，并且已经登录 |
-| bash 4+、git、GNU coreutils | 必需 | Windows 用 Git Bash。macOS 自带的版本太旧，要另装 |
+| Bash 4+、Git 2.31+、GNU coreutils | 必需 | Windows 用 Git Bash。macOS 自带的版本太旧，要另装 |
+| Python 3.8+ | 独立验证与自检需要 | 仅用标准库。Windows 用 `py -3`，其他环境用 `python3` |
 | 另一个 agent CLI | 可选 | 当轻量子 agent |
 
 ## 🚀 怎么用
 
-像平时一样说任务。主路由第一句会写出判定，比如 `不派`，或者 `派：主力子 agent 1 个，整块实现，high`。这是告知，不用等你同意，你不同意可以当场喊停。
+像平时一样说任务。需要派工时，主路由说明分工、数量和可确认的模型信息。
 
 也可以直接指定：
 
@@ -141,7 +143,14 @@ bash <skill 目录>/multi-agent/evals/run-drills.sh <工作区外的输出目录
 别派，你自己做
 ```
 
-子 agent 不进主会话的界面，开跑后界面上看不到它干活，证据在提交记录和回执里。
+### 从旧版升级
+
+旧版用户请同步上面的全局规则，保留自己的 `local.env` 和 CLI 适配函数。更新[派工命令和模板](./references/task-templates.md)时注意以下变化。
+
+1. 两个写入脚本要求干净的专用 linked worktree 和工作区外的 `IMPL_SCOPE_FILE`。清单每行一个仓库相对文件名。旧的仓库内日志目录改为外部 `LOOP_WORK_DIR`，不设置时用临时目录。
+2. 由主路由提供 `IMPL_COMMIT_MSG` 和 `LOOP_TEST_CMD`，不再让子 agent 写 `.impl-commit-msg.txt`。回执末行单独写 `ready` 才能验收。没有验收命令的轻量任务只交接，不提交。
+3. 需要独立复核时加 `VERIFY_TASK`。所有适用检查通过且候选内容不变才自动提交。`KICK_DONE` 返回提交号。`AUTO_COMMIT=0` 只保留工作区差异。脚本不会自动推送或合并。
+4. 主路由只运行可信项目和可信验收命令。工作树能隔离文件改动，无法限制进程权限。子 agent 不得暂存、提交或修改验收脚本。提交钩子应只做检查，自动格式化请放在验收前完成。
 
 ### 单独用独立验证
 
@@ -150,8 +159,10 @@ VERIFY_SHA=<提交号> VERIFY_CMDS=<命令文件> bash <skill 目录>/multi-agen
 ```
 
 - `VERIFY_SHA` 是待验的提交号，和当前版本对不上就直接报 `blocked`
-- `VERIFY_CMDS` 是验收命令文件，一行一条，由脚本在沙箱外跑。负面检查写成 `! <命令>`
-- 证据目录要放在工作区外，否则证据本身会让内容指纹变化
+- `VERIFY_CMDS` 是验收命令文件，一行一条，由脚本在沙箱外跑。负面检查要核对预期的失败码
+- 验证单从 `1. ` 开始，每行一条标准。脚本解析整份 JSON，逐项检查编号、原文、判定和非空证据
+- 如果工作区有未提交的修改，先用 `scripts/fingerprint.sh` 取得并同时传入 `VERIFY_TRACKED`、`VERIFY_UNTRACKED`
+- 证据和演练输出使用工作区外的新目录，保留所有旧结果
 
 | 结果 | 含义 | 退出码 |
 |---|---|---|
@@ -170,7 +181,7 @@ VERIFY_SHA=<提交号> VERIFY_CMDS=<命令文件> bash <skill 目录>/multi-agen
 
 ## ✅ 实测结果
 
-都是作者在 2026-11-05 自己跑的，环境是 Windows。其他系统没有实测过。
+下表是 2026-11-05 在 Windows 上的旧版记录。当前版本的自动提交与验收检查可用 `bash evals/self-check.sh` 在临时仓库复现，模拟 CLI 不能证明真实客户端的沙箱能力。
 
 | 项 | 结果 |
 |---|---|
@@ -204,6 +215,8 @@ scripts/kick-loop.sh           主力子 agent 写入派工，沙箱外跑测试
 scripts/kick-light.sh          轻量子 agent 派工，记账控制额度
 scripts/kick-verify.sh         独立验证
 scripts/fingerprint.sh         内容指纹
+scripts/common.sh              工作树、范围、命令验收和本地提交检查
+scripts/check-verdict.py       核对编号标准和 JSON 判读结果
 scripts/adapter.sh             调用 local.env 里的函数
 scripts/verdict.schema.json    判读结果的固定格式
 evals/self-check.sh            装完自检，不花额度
